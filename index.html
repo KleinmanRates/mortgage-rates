@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Mortgage Rates</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 650px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 8px;
+            font-size: 32px;
+        }
+
+        .date-info {
+            color: #666;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .last-updated {
+            color: #999;
+            font-size: 12px;
+            margin-bottom: 30px;
+        }
+
+        .error-message {
+            background: #fee;
+            border: 1px solid #fcc;
+            color: #c33;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .rate-card {
+            background: #f8f9fa;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 16px;
+            border-left: 5px solid #667eea;
+            transition: transform 0.2s;
+        }
+
+        .rate-card:hover {
+            transform: translateX(4px);
+        }
+
+        .rate-card.fha {
+            border-left-color: #764ba2;
+        }
+
+        .rate-card.va {
+            border-left-color: #48bb78;
+        }
+
+        .rate-card h3 {
+            color: #333;
+            margin-bottom: 16px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .rate-detail {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 12px 0;
+        }
+
+        .rate-label {
+            color: #666;
+            font-size: 15px;
+        }
+
+        .rate-value {
+            font-weight: 700;
+            color: #667eea;
+            font-size: 24px;
+        }
+
+        .rate-card.fha .rate-value {
+            color: #764ba2;
+        }
+
+        .rate-card.va .rate-value {
+            color: #48bb78;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 12px;
+            margin-top: 30px;
+        }
+
+        button {
+            flex: 1;
+            padding: 18px 30px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .copy-btn {
+            background: #667eea;
+            color: white;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .copy-btn:hover:not(:disabled) {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .refresh-btn {
+            background: #48bb78;
+            color: white;
+            box-shadow: 0 4px 12px rgba(72, 187, 120, 0.3);
+        }
+
+        .refresh-btn:hover:not(:disabled) {
+            background: #38a169;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(72, 187, 120, 0.4);
+        }
+
+        .copy-btn:active, .refresh-btn:active {
+            transform: translateY(0);
+        }
+
+        .tip-box {
+            margin-top: 24px;
+            padding: 16px;
+            background: #e3f2fd;
+            border-radius: 10px;
+            font-size: 13px;
+            color: #1565c0;
+            line-height: 1.6;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #48bb78;
+            color: white;
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: all 0.3s ease;
+            z-index: 1000;
+            font-weight: 600;
+        }
+
+        .notification.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 24px;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            h1 {
+                font-size: 26px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="notification" id="notification">✓ Copied to clipboard!</div>
+
+    <div class="container">
+        <h1>📊 Mortgage Rates</h1>
+        <div class="date-info" id="currentDate"></div>
+        <div class="last-updated" id="lastUpdated"></div>
+
+        <div id="errorMessage" class="error-message" style="display: none;"></div>
+
+        <div class="rate-card">
+            <h3>Conventional Loan (5% down)</h3>
+            <div class="rate-detail">
+                <span class="rate-label">Interest Rate:</span>
+                <span class="rate-value" id="conv-rate">5.990%</span>
+            </div>
+            <div class="rate-detail">
+                <span class="rate-label">APR:</span>
+                <span class="rate-value" id="conv-apr">6.201%</span>
+            </div>
+        </div>
+
+        <div class="rate-card fha">
+            <h3>FHA Loan (3.5% down)</h3>
+            <div class="rate-detail">
+                <span class="rate-label">Interest Rate:</span>
+                <span class="rate-value" id="fha-rate">5.500%</span>
+            </div>
+            <div class="rate-detail">
+                <span class="rate-label">APR:</span>
+                <span class="rate-value" id="fha-apr">6.173%</span>
+            </div>
+        </div>
+
+        <div class="rate-card va">
+            <h3>VA Loan (0% down)</h3>
+            <div class="rate-detail">
+                <span class="rate-label">Interest Rate:</span>
+                <span class="rate-value" id="va-rate">5.625%</span>
+            </div>
+            <div class="rate-detail">
+                <span class="rate-label">APR:</span>
+                <span class="rate-value" id="va-apr">5.760%</span>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button class="copy-btn" id="copyBtn" onclick="copyToClipboard()">
+                📋 Copy to Clipboard
+            </button>
+            <button class="refresh-btn" id="refreshBtn" onclick="refreshRates()">
+                🔄 Refresh Rates
+            </button>
+        </div>
+
+        <div class="tip-box">
+            💡 <strong>Tip:</strong> Click "Refresh Rates" to fetch the latest mortgage rates from the web. 
+            Then click "Copy to Clipboard" to easily share with clients via text or email.
+        </div>
+    </div>
+
+    <script>
+        let lastUpdatedTime = new Date();
+
+        function updateDateTime() {
+            const now = new Date();
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDate').textContent = now.toLocaleDateString('en-US', options);
+            updateLastUpdatedText();
+        }
+
+        function updateLastUpdatedText() {
+            const timeStr = lastUpdatedTime.toLocaleTimeString('en-US', { 
+                hour: 'numeric', 
+                minute: '2-digit' 
+            });
+            document.getElementById('lastUpdated').textContent = `Last updated: ${timeStr}`;
+        }
+
+        async function refreshRates() {
+            const btn = document.getElementById('refreshBtn');
+            const originalContent = btn.innerHTML;
+            btn.innerHTML = '<span class="spinner"></span> Updating...';
+            btn.disabled = true;
+            
+            const errorDiv = document.getElementById('errorMessage');
+            errorDiv.style.display = 'none';
+
+            try {
+                const response = await fetch("https://api.anthropic.com/v1/messages", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        model: "claude-sonnet-4-20250514",
+                        max_tokens: 1000,
+                        messages: [{
+                            role: "user",
+                            content: `Search the web for today's current mortgage rates and return ONLY a JSON object with this exact structure, no markdown formatting, no backticks, just pure JSON:
+{
+  "conventional": {"rate": "X.XXX%", "apr": "X.XXX%"},
+  "fha": {"rate": "X.XXX%", "apr": "X.XXX%"},
+  "va": {"rate": "X.XXX%", "apr": "X.XXX%"}
+}
+
+Search for 30-year fixed mortgage rates for:
+- Conventional loan with 5% down
+- FHA loan with 3.5% down  
+- VA loan with 0% down
+
+Find the most recent rates from reliable sources like Freddie Mac, Bankrate, or Mortgage News Daily.`
+                        }],
+                        tools: [{
+                            type: "web_search_20250305",
+                            name: "web_search"
+                        }]
+                    })
+                });
+
+                const data = await response.json();
+                
+                let textContent = '';
+                if (data.content) {
+                    for (const item of data.content) {
+                        if (item.type === 'text') {
+                            textContent += item.text;
+                        }
+                    }
+                }
+
+                const cleanText = textContent.replace(/```json|```/g, '').trim();
+                const rates = JSON.parse(cleanText);
+                
+                document.getElementById('conv-rate').textContent = rates.conventional.rate;
+                document.getElementById('conv-apr').textContent = rates.conventional.apr;
+                document.getElementById('fha-rate').textContent = rates.fha.rate;
+                document.getElementById('fha-apr').textContent = rates.fha.apr;
+                document.getElementById('va-rate').textContent = rates.va.rate;
+                document.getElementById('va-apr').textContent = rates.va.apr;
+                
+                lastUpdatedTime = new Date();
+                updateLastUpdatedText();
+                
+                showNotification('✓ Rates updated!');
+                
+            } catch (err) {
+                console.error('Error:', err);
+                errorDiv.textContent = 'Failed to fetch rates. Please try again.';
+                errorDiv.style.display = 'block';
+            } finally {
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+            }
+        }
+
+        function generateTextFormat() {
+            const convRate = document.getElementById('conv-rate').textContent;
+            const convApr = document.getElementById('conv-apr').textContent;
+            const fhaRate = document.getElementById('fha-rate').textContent;
+            const fhaApr = document.getElementById('fha-apr').textContent;
+            const vaRate = document.getElementById('va-rate').textContent;
+            const vaApr = document.getElementById('va-apr').textContent;
+
+            return `MORTGAGE RATES
+
+Conventional Loan (5% down)
+${convRate} interest rate
+${convApr} APR
+
+FHA Loan (3.5% down)
+${fhaRate} interest rate
+${fhaApr} APR
+
+VA Loan (0% down)
+${vaRate} interest rate
+${vaApr} APR`;
+        }
+
+        async function copyToClipboard() {
+            const text = generateTextFormat();
+            const btn = document.getElementById('copyBtn');
+            const originalContent = btn.innerHTML;
+            
+            try {
+                await navigator.clipboard.writeText(text);
+                btn.innerHTML = '✓ Copied!';
+                showNotification('✓ Copied to clipboard!');
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalContent;
+                }, 2000);
+            } catch (err) {
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.left = '-999999px';
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    btn.innerHTML = '✓ Copied!';
+                    showNotification('✓ Copied to clipboard!');
+                    setTimeout(() => {
+                        btn.innerHTML = originalContent;
+                    }, 2000);
+                } catch (err) {
+                    alert('Failed to copy. Please try again.');
+                }
+                document.body.removeChild(textArea);
+            }
+        }
+
+        function showNotification(message) {
+            const notification = document.getElementById('notification');
+            notification.textContent = message;
+            notification.classList.add('show');
+            
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 2000);
+        }
+
+        updateDateTime();
+    </script>
+</body>
+</html>
